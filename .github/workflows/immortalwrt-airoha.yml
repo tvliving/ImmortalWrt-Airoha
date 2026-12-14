@@ -560,20 +560,43 @@ jobs:
                     open(f, "w", encoding="utf-8").write("\n".join(new) + ("\n" if new else ""))
         print("互斥包消歧（保留 openssl / nf-ipt）: " + (", ".join(closed) or "无需调整"))
         PY
-        # 显式 n 可能被上游 DEFAULT_VARIANT/select 重新打开：重跑 defconfig 后立刻校验，
-        # 把「编译一个多小时才在 opkg 阶段炸」提前到这几秒发现
+        # 上游 DEFAULT:=y if !USE_APK 会在 defconfig 阶段把显式 n 重新打开，
+        # 因此必须在最后一次 defconfig 之后再强制关闭一次（此后不再 defconfig），
+        # 同时清掉缓存里残留的 .install 行，避免 opkg 阶段再冲突
         make defconfig
         python3 - <<'PY'
-        import re, sys
-        cfg = open(".config", encoding="utf-8").read()
-        bad = []
-        for kill, keep in (("libustream-mbedtls", "libustream-openssl"),
-                           ("kmod-iptables", "kmod-nf-ipt")):
-            if re.search(r"^CONFIG_PACKAGE_%s=[ym]$" % kill, cfg, re.M):
-                bad.append("%s（应保留 %s）" % (kill, keep))
+        import glob, os, re, sys
+        p = ".config"
+        pairs = {"libustream-mbedtls": "libustream-openssl",
+                 "kmod-iptables": "kmod-nf-ipt"}
+        pat = re.compile(r"^(?:# )?CONFIG_PACKAGE_(\S+?)(?:=[ymn]| is not set)\s*$")
+        lines = open(p, encoding="utf-8").read().splitlines()
+        out, closed, seen = [], [], set()
+        for ln in lines:
+            m = pat.match(ln)
+            if m and m.group(1) in pairs:
+                out.append("# CONFIG_PACKAGE_%s is not set" % m.group(1))
+                closed.append(m.group(1)); seen.add(m.group(1)); continue
+            if m and m.group(1) in pairs.values():
+                out.append("CONFIG_PACKAGE_%s=y" % m.group(1))
+                seen.add(m.group(1)); continue
+            out.append(ln)
+        for keep in pairs.values():
+            if keep not in seen:
+                out.append("CONFIG_PACKAGE_%s=y" % keep)
+        open(p, "w", encoding="utf-8").write("\n".join(out) + "\n")
+        for d in glob.glob("staging_dir/target-*/pkginfo"):
+            for f in glob.glob(os.path.join(d, "*.install")):
+                txt = open(f, encoding="utf-8", errors="replace").read().splitlines()
+                new = [l for l in txt if l.strip() not in closed]
+                if len(new) != len(txt):
+                    open(f, "w", encoding="utf-8").write("\n".join(new) + ("\n" if new else ""))
+        cfg = open(p, encoding="utf-8").read()
+        bad = [k for k in pairs
+               if re.search(r"^CONFIG_PACKAGE_%s=[ym]$" % k, cfg, re.M)]
         if bad:
             sys.exit("::error::defconfig 后互斥包仍被打开，opkg 必冲突: " + ", ".join(bad))
-        print("互斥包校验通过：无冲突变体进入 .config")
+        print("互斥包消歧兜底完成（defconfig 后强制关闭）: " + (", ".join(closed) or "无需调整"))
         PY
         # 供 Release 正文引用；没有输入时也要有一行占位，否则正文里会留个空条目
         {
