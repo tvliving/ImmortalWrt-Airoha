@@ -532,10 +532,13 @@ jobs:
         pairs = {"libustream-mbedtls": "libustream-openssl",
                  "kmod-iptables": "kmod-nf-ipt"}
         pat = re.compile(r"^(?:# )?CONFIG_PACKAGE_(\S+?)(?:=[ymn]| is not set)\s*$")
+        # 两侧都要收录：保留侧（openssl/nf-ipt）不在 pairs 的 key 里，漏收会把 keep_on
+        # 全判成 False，结果什么都不关 —— 必须把 keep 侧也纳入扫描范围
+        watch = set(pairs) | set(pairs.values())
         state = {}
         for ln in lines:
             m = pat.match(ln)
-            if m and m.group(1) in pairs:
+            if m and m.group(1) in watch:
                 state[m.group(1)] = ln
         keep_on = {k: state.get(v, "").startswith("CONFIG_PACKAGE_") for k, v in pairs.items()}
         out, closed = [], []
