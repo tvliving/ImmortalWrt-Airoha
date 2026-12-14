@@ -519,6 +519,59 @@ jobs:
                 print("::error::  %s" % n)
             sys.exit(1)
         PY
+        # ── 消除 opkg 互斥包冲突（上游 master-airoha 切 apk→opkg 引入）────────
+        # 上游给一批包加了 DEFAULT:=y if !USE_APK，make defconfig 会把互斥的两套
+        # 同时打开，opkg 在 package/install 阶段报 check_data_file_clashes、make
+        # Error 255（编译一个多小时白跑）。按本仓库 config 的既定意图各留一侧：
+        #   libustream-mbedtls  -> 保留 libustream-openssl
+        #   kmod-iptables       -> 保留 kmod-nf-ipt（6.18 内核下提供 ip_tables/x_tables）
+        python3 - <<'PY'
+        import re, glob, os
+        p = ".config"
+        lines = open(p, encoding="utf-8").read().splitlines()
+        pairs = {"libustream-mbedtls": "libustream-openssl",
+                 "kmod-iptables": "kmod-nf-ipt"}
+        pat = re.compile(r"^(?:# )?CONFIG_PACKAGE_(\S+?)(?:=[ymn]| is not set)\s*$")
+        state = {}
+        for ln in lines:
+            m = pat.match(ln)
+            if m and m.group(1) in pairs:
+                state[m.group(1)] = ln
+        keep_on = {k: state.get(v, "").startswith("CONFIG_PACKAGE_") for k, v in pairs.items()}
+        out, closed = [], []
+        for ln in lines:
+            m = pat.match(ln)
+            if m and m.group(1) in pairs and keep_on[m.group(1)]:
+                out.append("# CONFIG_PACKAGE_%s is not set" % m.group(1))
+                closed.append(m.group(1))
+                continue
+            out.append(ln)
+        open(p, "w", encoding="utf-8").write("\n".join(out) + "\n")
+        # 清掉 cachewrtbuild 恢复的 staging_dir 里残留的旧 .install 清单（用 >> 追加，
+        # 本次即使不再编译被关闭的包，旧行仍在，opkg 照样会去装）
+        for d in glob.glob("staging_dir/target-*/pkginfo"):
+            for f in glob.glob(os.path.join(d, "*.install")):
+                txt = open(f, encoding="utf-8", errors="replace").read().splitlines()
+                new = [l for l in txt if l.strip() not in closed]
+                if len(new) != len(txt):
+                    open(f, "w", encoding="utf-8").write("\n".join(new) + ("\n" if new else ""))
+        print("互斥包消歧（保留 openssl / nf-ipt）: " + (", ".join(closed) or "无需调整"))
+        PY
+        # 显式 n 可能被上游 DEFAULT_VARIANT/select 重新打开：重跑 defconfig 后立刻校验，
+        # 把「编译一个多小时才在 opkg 阶段炸」提前到这几秒发现
+        make defconfig
+        python3 - <<'PY'
+        import re, sys
+        cfg = open(".config", encoding="utf-8").read()
+        bad = []
+        for kill, keep in (("libustream-mbedtls", "libustream-openssl"),
+                           ("kmod-iptables", "kmod-nf-ipt")):
+            if re.search(r"^CONFIG_PACKAGE_%s=[ym]$" % kill, cfg, re.M):
+                bad.append("%s（应保留 %s）" % (kill, keep))
+        if bad:
+            sys.exit("::error::defconfig 后互斥包仍被打开，opkg 必冲突: " + ", ".join(bad))
+        print("互斥包校验通过：无冲突变体进入 .config")
+        PY
         # 供 Release 正文引用；没有输入时也要有一行占位，否则正文里会留个空条目
         {
           echo 'EXTRA_NOTE<<EXTRANOTEEOF'
