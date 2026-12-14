@@ -4,9 +4,6 @@
 
 **[下载固件](https://github.com/Loong1996/ImmortalWrt-Airoha/releases)** · **[网页 U-Boot 指南](https://loong1996.github.io/ImmortalWrt-Airoha/recovery-guide.html)** · **[工具入口](https://loong1996.github.io/ImmortalWrt-Airoha/)**（选包 / 教程）· QQ 群 **1092754041**
 
-☕ 业余维护，开源不收费。觉得有用就 **点个 Star**，或请作者喝杯咖啡：
-
-<img src="guide/img/reward.jpg" width="180" alt="Loong 的赞赏码">
 
 ## 支持机型
 
