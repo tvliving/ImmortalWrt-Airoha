@@ -1192,10 +1192,6 @@ jobs:
           ${{ env.PKG_VER_NOTE }}
           - 由仓库里的 `config/pkg-versions.txt` 控制，编译前改写 feed 的 `PKG_VERSION` 并自动重算 `PKG_HASH`
 
-          ☕ 业余维护，开源不收费。觉得有用就 **点个 Star**，或请作者喝杯咖啡：
-
-          <img src="https://raw.githubusercontent.com/Loong1996/ImmortalWrt-Airoha/main/guide/img/reward.jpg" width="180" alt="Loong 的赞赏码">
-
     - name: Publish Pages Site(发布门户与选包页)
       if: steps.compile.outputs.status == 'success'
       env:
