@@ -4,9 +4,6 @@ ImmortalWrt for Airoha-based fiber ONTs, with a web U-Boot that flashes and reco
 
 **[Downloads](https://github.com/Loong1996/ImmortalWrt-Airoha/releases)** · **[Web U-Boot guide](https://loong1996.github.io/ImmortalWrt-Airoha/recovery-guide.html)** · **[Tools](https://loong1996.github.io/ImmortalWrt-Airoha/)** (package picker / guides) · QQ group **1092754041**
 
-☕ Spare-time project, open source, no charge. If it helps, **star the repo**, or buy the author a coffee:
-
-<img src="guide/img/reward.jpg" width="180" alt="Loong's reward QR code">
 
 ## Supported models
 
