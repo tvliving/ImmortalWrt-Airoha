@@ -154,6 +154,16 @@ jobs:
         echo "OPENWRT_PATH=$PWD" >> $GITHUB_ENV
         VERSION_INFO=$(git show -s --date=short --format="作者: %an<br/>时间: %cd<br/>内容: %s<br/>hash: %H")
         echo "VERSION_INFO=$VERSION_INFO" >> $GITHUB_ENV
+        # Airoha 源码的 nf-ipt 在非 6.12 内核上依赖 kmod-iptables，但两者都安装
+        # ip_tables.ko/x_tables.ko；本仓库关闭 kmod-iptables，由 nf-ipt 提供，
+        # 因此移除这条依赖，避免 package/install 的 check_data_file_clashes。
+        NF_MK="package/kernel/linux/modules/netfilter.mk"
+        [ -f "$NF_MK" ] || { echo "::error::未找到 $NF_MK"; exit 1; }
+        sed -i '/^[[:space:]]*DEPENDS:=+!LINUX_6_12:kmod-iptables[[:space:]]*$/d' "$NF_MK"
+        if grep -q 'DEPENDS:=+!LINUX_6_12:kmod-iptables' "$NF_MK"; then
+          echo "::error::nf-ipt 的 kmod-iptables 依赖未移除"
+          exit 1
+        fi
 
     - name: Patch DRAM Size(设置内存上限)
       if: env.DRAM_SIZE != ''
@@ -520,16 +530,18 @@ jobs:
             sys.exit(1)
         PY
         # ── 消除 opkg 互斥包冲突（上游 master-airoha 切 apk→opkg 引入）────────
-        # 上游给 libustream 变体加了 DEFAULT:=y if !USE_APK，make defconfig 会把
-        # mbedtls/openssl 两套同时打开，opkg 在 package/install 阶段报
-        # check_data_file_clashes、make Error 255（编译一个多小时白跑）。
-        # 按本仓库 config 的既定意图保留 libustream-openssl。
-        # 注意：kmod-iptables 不能关闭——kmod-nf-ipt / kmod-ipt-core 都依赖它。
+        # 上游给 libustream 变体和 nf-ipt 加了 DEFAULT/条件依赖，defconfig 会把
+        # mbedtls/openssl、kmod-iptables/nf-ipt 同时打开。两类包各自重复安装
+        # 同名文件，opkg 会在 package/install 阶段报 check_data_file_clashes。
+        # 本仓库保留 libustream-openssl；关闭 kmod-iptables，由 nf-ipt 提供
+        # ip_tables.ko/x_tables.ko。nf-ipt 对 kmod-iptables 的条件依赖已在
+        # Clone Source Code 步骤中移除。
         python3 - <<'PY'
         import re, glob, os
         p = ".config"
         lines = open(p, encoding="utf-8").read().splitlines()
-        pairs = {"libustream-mbedtls": "libustream-openssl"}
+        pairs = {"libustream-mbedtls": "libustream-openssl",
+                 "kmod-iptables": "kmod-nf-ipt"}
         pat = re.compile(r"^(?:# )?CONFIG_PACKAGE_(\S+?)(?:=[ymn]| is not set)\s*$")
         # 两侧都要收录：保留侧（openssl）不在 pairs 的 key 里，漏收会把 keep_on
         # 全判成 False，结果什么都不关 —— 必须把 keep 侧也纳入扫描范围
@@ -566,7 +578,8 @@ jobs:
         python3 - <<'PY'
         import glob, os, re, sys
         p = ".config"
-        pairs = {"libustream-mbedtls": "libustream-openssl"}
+        pairs = {"libustream-mbedtls": "libustream-openssl",
+                 "kmod-iptables": "kmod-nf-ipt"}
         pat = re.compile(r"^(?:# )?CONFIG_PACKAGE_(\S+?)(?:=[ymn]| is not set)\s*$")
         lines = open(p, encoding="utf-8").read().splitlines()
         out, closed, seen = [], [], set()
