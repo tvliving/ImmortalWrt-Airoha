@@ -584,6 +584,14 @@ jobs:
         for keep in pairs.values():
             if keep not in seen:
                 out.append("CONFIG_PACKAGE_%s=y" % keep)
+        # 强开 CONFIG_PACKAGE_kmod-nf-ipt=y 绕过了 kconfig 依赖传播，
+        # 内核侧 IP_NF_IPTABLES / NETFILTER_XTABLES 仍是 n，ip_tables.ko /
+        # x_tables.ko 不会生成，package/kernel/linux 报 "module ... is missing"
+        # Error 1。这里显式补成 =m（模块形式，才能产出 kmod 包要的 .ko）。
+        for ksym in ("CONFIG_KERNEL_IP_NF_IPTABLES", "CONFIG_KERNEL_NETFILTER_XTABLES"):
+            out = [ln for ln in out if not re.match(
+                r"^(?:# )?" + ksym + r"(?:=[ymn]| is not set)$", ln)]
+            out.append("%s=m" % ksym)
         open(p, "w", encoding="utf-8").write("\n".join(out) + "\n")
         for d in glob.glob("staging_dir/target-*/pkginfo"):
             for f in glob.glob(os.path.join(d, "*.install")):
