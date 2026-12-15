@@ -349,12 +349,7 @@ if ! grep -q "^src-link loong " feeds.conf; then
     info "挂载本地 feed loong -> $REPO_ROOT/packages"
     echo "src-link loong $REPO_ROOT/packages" >> feeds.conf
 fi
-# iStore 应用市场（luci-app-store + luci-lib-taskd）。用 README 推荐的官方源；
-# linkease/istore 会 302 到 istoreos/istore，git 与 feeds 均可跟随。
-if ! grep -q "^src-git istore " feeds.conf; then
-    info "挂载 istore 应用市场 feed"
-    echo "src-git istore https://github.com/linkease/istore;main" >> feeds.conf
-fi
+
 
 if [ "$DO_UPDATE" = "1" ] || [ ! -d package/feeds ]; then
     info "安装 feeds"
