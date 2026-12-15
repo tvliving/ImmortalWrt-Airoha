@@ -520,19 +520,18 @@ jobs:
             sys.exit(1)
         PY
         # ── 消除 opkg 互斥包冲突（上游 master-airoha 切 apk→opkg 引入）────────
-        # 上游给一批包加了 DEFAULT:=y if !USE_APK，make defconfig 会把互斥的两套
-        # 同时打开，opkg 在 package/install 阶段报 check_data_file_clashes、make
-        # Error 255（编译一个多小时白跑）。按本仓库 config 的既定意图各留一侧：
-        #   libustream-mbedtls  -> 保留 libustream-openssl
-        #   kmod-iptables       -> 保留 kmod-nf-ipt（6.18 内核下提供 ip_tables/x_tables）
+        # 上游给 libustream 变体加了 DEFAULT:=y if !USE_APK，make defconfig 会把
+        # mbedtls/openssl 两套同时打开，opkg 在 package/install 阶段报
+        # check_data_file_clashes、make Error 255（编译一个多小时白跑）。
+        # 按本仓库 config 的既定意图保留 libustream-openssl。
+        # 注意：kmod-iptables 不能关闭——kmod-nf-ipt / kmod-ipt-core 都依赖它。
         python3 - <<'PY'
         import re, glob, os
         p = ".config"
         lines = open(p, encoding="utf-8").read().splitlines()
-        pairs = {"libustream-mbedtls": "libustream-openssl",
-                 "kmod-iptables": "kmod-nf-ipt"}
+        pairs = {"libustream-mbedtls": "libustream-openssl"}
         pat = re.compile(r"^(?:# )?CONFIG_PACKAGE_(\S+?)(?:=[ymn]| is not set)\s*$")
-        # 两侧都要收录：保留侧（openssl/nf-ipt）不在 pairs 的 key 里，漏收会把 keep_on
+        # 两侧都要收录：保留侧（openssl）不在 pairs 的 key 里，漏收会把 keep_on
         # 全判成 False，结果什么都不关 —— 必须把 keep 侧也纳入扫描范围
         watch = set(pairs) | set(pairs.values())
         state = {}
@@ -558,7 +557,7 @@ jobs:
                 new = [l for l in txt if l.strip() not in closed]
                 if len(new) != len(txt):
                     open(f, "w", encoding="utf-8").write("\n".join(new) + ("\n" if new else ""))
-        print("互斥包消歧（保留 openssl / nf-ipt）: " + (", ".join(closed) or "无需调整"))
+        print("互斥包消歧（保留 openssl）: " + (", ".join(closed) or "无需调整"))
         PY
         # 上游 DEFAULT:=y if !USE_APK 会在 defconfig 阶段把显式 n 重新打开，
         # 因此必须在最后一次 defconfig 之后再强制关闭一次（此后不再 defconfig），
@@ -567,8 +566,7 @@ jobs:
         python3 - <<'PY'
         import glob, os, re, sys
         p = ".config"
-        pairs = {"libustream-mbedtls": "libustream-openssl",
-                 "kmod-iptables": "kmod-nf-ipt"}
+        pairs = {"libustream-mbedtls": "libustream-openssl"}
         pat = re.compile(r"^(?:# )?CONFIG_PACKAGE_(\S+?)(?:=[ymn]| is not set)\s*$")
         lines = open(p, encoding="utf-8").read().splitlines()
         out, closed, seen = [], [], set()
