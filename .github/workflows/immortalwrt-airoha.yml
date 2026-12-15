@@ -589,12 +589,18 @@ jobs:
         # 上次补的 CONFIG_KERNEL_IP_NF_IPTABLES 名字是错的，.ko 仍不会生成，
         # package/kernel/linux 报 "module ... is missing" Error 1。
         # 这里直接用正确符号名显式补成 =m（模块形式，kmod 包要的 .ko 才会存在）。
+        # IP_NF_IPTABLES_LEGACY / NETFILTER_XTABLES 是 tristate，输出 .ko 用 m；
+        # NETFILTER_XTABLES_LEGACY 是 bool（OpenWrt kmod-nf-ipt 也明确写 =y），
+        # 不能写 =m，否则 kconfig 会把布尔项当成非法值。
         for ksym in ("CONFIG_KERNEL_IP_NF_IPTABLES_LEGACY",
-                     "CONFIG_KERNEL_NETFILTER_XTABLES",
-                     "CONFIG_KERNEL_NETFILTER_XTABLES_LEGACY"):
+                     "CONFIG_KERNEL_NETFILTER_XTABLES"):
             out = [ln for ln in out if not re.match(
                 r"^(?:# )?" + re.escape(ksym) + r"(?:=[ymn]| is not set)$", ln)]
             out.append("%s=m" % ksym)
+        ksym = "CONFIG_KERNEL_NETFILTER_XTABLES_LEGACY"
+        out = [ln for ln in out if not re.match(
+            r"^(?:# )?" + re.escape(ksym) + r"(?:=[ymn]| is not set)$", ln)]
+        out.append("%s=y" % ksym)
         open(p, "w", encoding="utf-8").write("\n".join(out) + "\n")
         for d in glob.glob("staging_dir/target-*/pkginfo"):
             for f in glob.glob(os.path.join(d, "*.install")):
